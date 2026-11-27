@@ -1,0 +1,175 @@
+rules_version = '2';
+
+// ===============================================================
+// Brain Gym: Cloud Firestore Security Rules (prototype, needs review)
+// Database: (default), project ai-trip-planner-33eb1
+// ===============================================================
+//
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: Firebase Auth uid of the owner
+// Fields:
+//   - displayName: string (required, 1-50 chars) - name shown in the app
+//   - photoURL: string | null (required, https URL <= 2048 chars, or null)
+//   - createdAt: timestamp (required, == request.time on create, immutable)
+//   - updatedAt: timestamp (required, == request.time on every write)
+// Access: owner only (read, create, update). No delete. No listing.
+// Note: this collection is private to its owner. Public names are
+//       denormalized onto scores instead (see below).
+//
+// Collection: scores
+// Document ID: auto-generated (addDoc)
+// Fields (all required, immutable; documents are never updated):
+//   - uid: string (== request.auth.uid) - who played
+//   - displayName: string (1-50 chars, must equal users/{uid}.displayName)
+//   - game: 'memory-match' | 'number-recall'
+//   - level: memory-match: 'easy' | 'medium' | 'hard'; number-recall: 'classic'
+//   - score: int (memory-match: 0..pairs*100; number-recall: 0..20 digits)
+//   - moves: int (memory-match: pairs..10000; number-recall: must be 0)
+//   - durationSec: int (0..86400)
+//   - createdAt: timestamp (== request.time)
+// Access: any signed-in user may read (shared leaderboard); create only for
+//         yourself with valid data; no update; no delete.
+//
+// Queries the app runs (must be allowed):
+//   scores where game == g && level == l orderBy score desc limit 10
+//   scores where uid == me orderBy createdAt desc limit 20
+//
+// Everything else in the database is denied.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // On create: the uid field must be the caller's uid.
+    function uidUnchanged() {
+      return request.resource.data.uid == request.auth.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidName(value) {
+      return value is string && value.size() >= 1 && value.size() <= 50;
+    }
+
+    function isValidPhotoUrl(value) {
+      return value == null ||
+        (value is string && value.size() <= 2048 && value.matches('^https://.*'));
+    }
+
+    function isIntInRange(value, minValue, maxValue) {
+      return value is int && value >= minValue && value <= maxValue;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // users/{uid}: full-document validation, used on BOTH create and update.
+    function isValidUserProfile(data) {
+      let fields = ['displayName', 'photoURL', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(fields) &&
+        data.keys().hasOnly(fields) &&
+        isValidName(data.displayName) &&
+        isValidPhotoUrl(data.photoURL) &&
+        data.createdAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Game-specific plausibility bounds for a score.
+    function isValidMemoryMatchResult(data) {
+      let pairsByLevel = {'easy': 6, 'medium': 8, 'hard': 12};
+      return data.level is string &&
+        data.level in pairsByLevel &&
+        isIntInRange(data.moves, pairsByLevel[data.level], 10000) &&
+        isIntInRange(data.score, 0, pairsByLevel[data.level] * 100);
+    }
+
+    function isValidNumberRecallResult(data) {
+      return data.level == 'classic' &&
+        data.moves == 0 &&
+        isIntInRange(data.score, 0, 20);
+    }
+
+    // scores/{id}: full-document validation. Scores are create-only.
+    function isValidScore(data) {
+      let fields = ['uid', 'displayName', 'game', 'level', 'score', 'moves', 'durationSec', 'createdAt'];
+      return data.keys().hasAll(fields) &&
+        data.keys().hasOnly(fields) &&
+        data.uid is string &&
+        isValidName(data.displayName) &&
+        // Denormalized name must match the player's own profile.
+        data.displayName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName &&
+        (
+          (data.game == 'memory-match' && isValidMemoryMatchResult(data)) ||
+          (data.game == 'number-recall' && isValidNumberRecallResult(data))
+        ) &&
+        isIntInRange(data.durationSec, 0, 86400) &&
+        data.createdAt == request.time;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Owner-only. A collection-wide list can't be proven to be owner-only,
+      // so listing users is denied.
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        hasRequiredFields(['displayName', 'photoURL', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+
+      allow delete: if false;
+    }
+
+    match /scores/{scoreId} {
+      // Shared leaderboard: signed-in users only. Queries must set a limit (<= 50).
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated() && request.query.limit <= 50;
+
+      allow create: if isAuthenticated() &&
+        uidUnchanged() &&
+        hasOnlyAllowedFields(['uid', 'displayName', 'game', 'level', 'score', 'moves', 'durationSec', 'createdAt']) &&
+        isValidScore(request.resource.data);
+
+      // Results are immutable once recorded.
+      allow update, delete: if false;
+    }
+
+    // Default deny for every other path.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
