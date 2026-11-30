@@ -2,8 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RequireAuth } from "./auth/RequireAuth";
 import { Layout } from "./components/Layout";
-import { MemoryMatch } from "./games/MemoryMatch";
-import { NumberRecall } from "./games/NumberRecall";
+import { GamePage } from "./pages/GamePage";
 import { HomePage } from "./pages/HomePage";
 import { LeaderboardPage } from "./pages/LeaderboardPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -22,8 +21,7 @@ export default function App() {
             }
           >
             <Route index element={<HomePage />} />
-            <Route path="play/memory-match" element={<MemoryMatch />} />
-            <Route path="play/number-recall" element={<NumberRecall />} />
+            <Route path="play/:gameId" element={<GamePage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

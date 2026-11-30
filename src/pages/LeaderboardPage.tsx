@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
 import {
   formatDuration,
   GAMES,
   gameById,
-  type GameId,
+  TIERS,
   type GameInfo,
+  type Tier,
 } from "../games/catalog";
+import { BestRuns } from "../games/engine/GameFrame";
 import { getTopScores, type ScoreEntry } from "../lib/scores";
 
 export function LeaderboardPage() {
@@ -17,34 +19,46 @@ export function LeaderboardPage() {
     game.levels.find((l) => l.id === params.get("level"))?.id ??
     game.levels[0].id;
 
-  const select = (g: GameId, l?: string) =>
-    setParams({ game: g, level: l ?? gameById(g)!.levels[0].id });
+  const select = (g: GameInfo, l?: string) =>
+    setParams({ game: g.id, level: l ?? g.levels[0].id });
 
   return (
-    <section>
-      <h1>🏆 Leaderboard</h1>
+    <section
+      className="leaderboard"
+      style={{ "--game": game.color } as CSSProperties}
+    >
+      <h1>🏆 Leaderboards</h1>
+      <p className="muted">
+        Each game has its own board, so every age group has a fair shot at #1.
+      </p>
 
-      <div className="tabs wide" role="tablist">
-        {GAMES.map((g) => (
-          <button
-            key={g.id}
-            role="tab"
-            aria-selected={g.id === game.id}
-            className={g.id === game.id ? "active" : ""}
-            onClick={() => select(g.id)}
-          >
-            {g.emoji} {g.name}
-          </button>
-        ))}
-      </div>
+      {(["junior", "pro"] as Tier[]).map((tier) => (
+        <div key={tier} className="lb-tier">
+          <span className="lb-tier-label">
+            {TIERS[tier].emoji} {TIERS[tier].label} · {TIERS[tier].ages}
+          </span>
+          <div className="lb-games">
+            {GAMES.filter((g) => g.tier === tier).map((g) => (
+              <button
+                key={g.id}
+                className={g.id === game.id ? "chip active" : "chip"}
+                style={{ "--game": g.color } as CSSProperties}
+                onClick={() => select(g)}
+              >
+                {g.emoji} {g.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
 
       {game.levels.length > 1 && (
-        <div className="level-picker" role="group" aria-label="Difficulty">
+        <div className="level-picker" role="group" aria-label="Board size">
           {game.levels.map((l) => (
             <button
               key={l.id}
               className={l.id === level ? "chip active" : "chip"}
-              onClick={() => select(game.id, l.id)}
+              onClick={() => select(game, l.id)}
             >
               {l.label}
             </button>
@@ -52,8 +66,17 @@ export function LeaderboardPage() {
         </div>
       )}
 
-      {/* key: changing game/level remounts the table with fresh loading state */}
-      <LeaderboardTable key={`${game.id}/${level}`} game={game} level={level} />
+      <div className="lb-layout">
+        {/* key: changing game/level remounts the table with fresh loading state */}
+        <LeaderboardTable
+          key={`${game.id}/${level}`}
+          game={game}
+          level={level}
+        />
+        <div className="card">
+          <BestRuns key={game.id} game={game} compact />
+        </div>
+      </div>
     </section>
   );
 }
@@ -83,44 +106,48 @@ function LeaderboardTable({ game, level }: { game: GameInfo; level: string }) {
 
   return (
     <div className="card">
+      <h2>
+        {game.emoji} {game.name} · Top 10
+      </h2>
       {rows === null && <div className="spinner" aria-label="Loading" />}
       {error && <p className="error">{error}</p>}
       {rows && rows.length === 0 && !error && (
         <p className="muted">No scores yet. Be the first!</p>
       )}
       {rows && rows.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Player</th>
-              <th>{game.scoreLabel}</th>
-              {game.id === "memory-match" && <th>Moves</th>}
-              <th>Time</th>
-              <th>Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={r.id} className={r.uid === user?.uid ? "me" : ""}>
-                <td>{["🥇", "🥈", "🥉"][i] ?? i + 1}</td>
-                <td>
-                  {r.displayName}
-                  {r.uid === user?.uid && <span className="muted"> (you)</span>}
-                </td>
-                <td>
-                  <b>{r.score}</b>
-                </td>
-                {game.id === "memory-match" && <td>{r.moves}</td>}
-                <td>{formatDuration(r.durationSec)}</td>
-                <td className="muted">
-                  {r.createdAt?.toLocaleDateString() ?? "today"}
-                </td>
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Player</th>
+                <th>Score</th>
+                <th>{game.movesLabel}</th>
+                <th>Time</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.id} className={r.uid === user?.uid ? "me" : ""}>
+                  <td className="rank">{["🥇", "🥈", "🥉"][i] ?? i + 1}</td>
+                  <td>
+                    {r.displayName}
+                    {r.uid === user?.uid && (
+                      <span className="muted"> (you)</span>
+                    )}
+                  </td>
+                  <td>
+                    <b>{r.score}</b>
+                  </td>
+                  <td>{r.moves}</td>
+                  <td>{formatDuration(r.durationSec)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
+      <p className="formula">Score = {game.scoreFormula}</p>
     </div>
   );
 }

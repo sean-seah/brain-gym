@@ -47,7 +47,7 @@ export async function saveScore(
     level: s.level,
     score: clampInt(s.score, 0, 100000),
     moves: clampInt(s.moves, 0, 10000),
-    durationSec: clampInt(s.durationSec, 0, 86400),
+    durationSec: clampInt(s.durationSec, 0, 3600),
     createdAt: serverTimestamp(),
   });
 }
@@ -78,6 +78,21 @@ export async function getTopScores(
     where("level", "==", level),
     orderBy("score", "desc"),
     limit(10),
+  );
+  return (await getDocs(q)).docs.map(toEntry);
+}
+
+/** "Your Best Runs": the player's top 3 for one game. Needs index (uid, game, score desc). */
+export async function getMyBest(
+  uid: string,
+  game: GameId,
+): Promise<ScoreEntry[]> {
+  const q = query(
+    scoresCol,
+    where("uid", "==", uid),
+    where("game", "==", game),
+    orderBy("score", "desc"),
+    limit(3),
   );
   return (await getDocs(q)).docs.map(toEntry);
 }

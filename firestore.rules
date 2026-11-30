@@ -24,11 +24,13 @@ rules_version = '2';
 // Fields (all required, immutable; documents are never updated):
 //   - uid: string (== request.auth.uid) - who played
 //   - displayName: string (1-50 chars, must equal users/{uid}.displayName)
-//   - game: 'memory-match' | 'number-recall'
-//   - level: memory-match: 'easy' | 'medium' | 'hard'; number-recall: 'classic'
-//   - score: int (memory-match: 0..pairs*100; number-recall: 0..20 digits)
-//   - moves: int (memory-match: pairs..10000; number-recall: must be 0)
-//   - durationSec: int (0..86400)
+//   - game: 'peek-grid' | 'evolve-chain' | 'spot-swap' | 'one-back' |
+//           'distractor' | 'reverse-warp'
+//   - level: peek-grid: '3x3' | '4x3'; every other game: 'standard'
+//   - score: int, 0..max possible for that game (see maxScore below)
+//   - moves: int, 0..max for that game (flips / chains / rounds / hits /
+//            targets / paths, depending on the game)
+//   - durationSec: int (0..3600)
 //   - createdAt: timestamp (== request.time)
 // Access: any signed-in user may read (shared leaderboard); create only for
 //         yourself with valid data; no update; no delete.
@@ -36,6 +38,7 @@ rules_version = '2';
 // Queries the app runs (must be allowed):
 //   scores where game == g && level == l orderBy score desc limit 10
 //   scores where uid == me orderBy createdAt desc limit 20
+//   scores where uid == me && game == g orderBy score desc limit 3
 //
 // Everything else in the database is denied.
 // ===============================================================
@@ -100,19 +103,35 @@ service cloud.firestore {
         data.updatedAt == request.time;
     }
 
-    // Game-specific plausibility bounds for a score.
-    function isValidMemoryMatchResult(data) {
-      let pairsByLevel = {'easy': 6, 'medium': 8, 'hard': 12};
+    // Game-specific plausibility bounds (the highest score each game can produce).
+    function isValidPeekGridResult(data) {
+      // (pairs × 100) + 200 time bonus: 3x3 has 4 pairs, 4x3 has 6 pairs.
+      let maxScoreByLevel = {'3x3': 600, '4x3': 800};
       return data.level is string &&
-        data.level in pairsByLevel &&
-        isIntInRange(data.moves, pairsByLevel[data.level], 10000) &&
-        isIntInRange(data.score, 0, pairsByLevel[data.level] * 100);
+        data.level in maxScoreByLevel &&
+        isIntInRange(data.score, 0, maxScoreByLevel[data.level]) &&
+        isIntInRange(data.moves, 0, 1000);
     }
 
-    function isValidNumberRecallResult(data) {
-      return data.level == 'classic' &&
-        data.moves == 0 &&
-        isIntInRange(data.score, 0, 20);
+    function isValidStandardResult(data) {
+      let maxScore = {
+        'evolve-chain': 5000,   // longest chain (≤12) × 150 + speed bonus
+        'spot-swap': 6000,      // 10 rounds × (200 + 100) × ≤1.5
+        'one-back': 2500,       // ≤23 hits × 100
+        'distractor': 10000,    // 24 targets × 250 + clean sweeps + streaks
+        'reverse-warp': 25000   // Σ length² × 100 + perfect bonuses, 8 rounds
+      };
+      let maxMoves = {
+        'evolve-chain': 200,
+        'spot-swap': 10,
+        'one-back': 30,
+        'distractor': 24,
+        'reverse-warp': 8
+      };
+      return data.game in maxScore &&
+        data.level == 'standard' &&
+        isIntInRange(data.score, 0, maxScore[data.game]) &&
+        isIntInRange(data.moves, 0, maxMoves[data.game]);
     }
 
     // scores/{id}: full-document validation. Scores are create-only.
@@ -124,11 +143,12 @@ service cloud.firestore {
         isValidName(data.displayName) &&
         // Denormalized name must match the player's own profile.
         data.displayName == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName &&
+        data.game is string &&
         (
-          (data.game == 'memory-match' && isValidMemoryMatchResult(data)) ||
-          (data.game == 'number-recall' && isValidNumberRecallResult(data))
+          (data.game == 'peek-grid' && isValidPeekGridResult(data)) ||
+          (data.game != 'peek-grid' && isValidStandardResult(data))
         ) &&
-        isIntInRange(data.durationSec, 0, 86400) &&
+        isIntInRange(data.durationSec, 0, 3600) &&
         data.createdAt == request.time;
     }
 

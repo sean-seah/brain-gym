@@ -11,6 +11,9 @@ lerna-debug.log*
 .firebase/
 *-debug.log
 
+# Third-party reference artwork (copyrighted, not licensed for publishing)
+Digimon/
+
 node_modules
 dist
 dist-ssr

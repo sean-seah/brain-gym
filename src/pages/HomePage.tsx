@@ -1,7 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
-import { formatDuration, GAMES, gameById } from "../games/catalog";
+import {
+  formatDuration,
+  GAMES,
+  gameById,
+  TIERS,
+  type Tier,
+} from "../games/catalog";
 import { MAX_NAME_LENGTH, updateDisplayName } from "../lib/profile";
 import { getMyScores, type ScoreEntry } from "../lib/scores";
 
@@ -16,7 +22,7 @@ export function HomePage() {
   useEffect(() => {
     if (!user) return;
     getMyScores(user.uid)
-      .then(setHistory)
+      .then((rows) => setHistory(rows.filter((r) => gameById(r.game))))
       .catch((err) => {
         console.error(err);
         setHistoryError("Couldn't load your recent games.");
@@ -40,101 +46,137 @@ export function HomePage() {
 
   return (
     <>
-      <section className="hero">
-        <h1>Hi, {profile?.displayName ?? "there"} 👋</h1>
-        {!editing ? (
-          <button
-            className="link-btn"
-            onClick={() => {
-              setNameDraft(profile?.displayName ?? "");
-              setEditing(true);
-            }}
-          >
-            Change display name
-          </button>
-        ) : (
-          <form className="inline-form" onSubmit={saveName}>
-            <input
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              maxLength={MAX_NAME_LENGTH}
-              required
-              aria-label="Display name"
-            />
-            <button className="btn small primary" type="submit">
-              Save
-            </button>
+      <section className="hero card">
+        <div className="hero-text">
+          <h1>Hi, {profile?.displayName ?? "there"}! 👋</h1>
+          <p>
+            Pick a game to train your focus and memory. Every game you finish
+            goes on the leaderboard.
+          </p>
+          {!editing ? (
             <button
-              className="btn small ghost"
-              type="button"
-              onClick={() => setEditing(false)}
+              className="link-btn"
+              onClick={() => {
+                setNameDraft(profile?.displayName ?? "");
+                setEditing(true);
+              }}
             >
-              Cancel
+              ✏️ Change player name
             </button>
-            {nameError && <span className="error">{nameError}</span>}
-          </form>
-        )}
-        <p className="muted">
-          Pick a game for a quick brain workout. Each finished game is saved to
-          your history and the leaderboard.
-        </p>
+          ) : (
+            <form className="inline-form" onSubmit={saveName}>
+              <input
+                value={nameDraft}
+                onChange={(e) => setNameDraft(e.target.value)}
+                maxLength={MAX_NAME_LENGTH}
+                required
+                aria-label="Player name"
+              />
+              <button className="btn small primary" type="submit">
+                Save
+              </button>
+              <button
+                className="btn small ghost"
+                type="button"
+                onClick={() => setEditing(false)}
+              >
+                Cancel
+              </button>
+              {nameError && <span className="error">{nameError}</span>}
+            </form>
+          )}
+        </div>
+        <div className="hero-pals" aria-hidden="true">
+          🦎🐶🐱
+          <br />
+          🐥🐸🐙
+        </div>
       </section>
 
-      <section className="game-grid">
-        {GAMES.map((g) => (
-          <Link key={g.id} to={`/play/${g.id}`} className="card game-card">
-            <span className="game-emoji">{g.emoji}</span>
-            <h2>{g.name}</h2>
-            <p className="muted">{g.description}</p>
-            <span className="btn primary small">Play</span>
-          </Link>
-        ))}
-      </section>
+      {(["junior", "pro"] as Tier[]).map((tier) => (
+        <section key={tier} className={`zone zone-${tier}`}>
+          <div className="zone-head">
+            <h2>
+              {TIERS[tier].emoji} {TIERS[tier].label}{" "}
+              <span className="zone-ages">{TIERS[tier].ages}</span>
+            </h2>
+            <p className="muted">{TIERS[tier].blurb}</p>
+          </div>
+          <div className="game-grid">
+            {GAMES.filter((g) => g.tier === tier).map((g) => (
+              <Link
+                key={g.id}
+                to={`/play/${g.id}`}
+                className="game-card"
+                style={{ "--game": g.color } as CSSProperties}
+              >
+                <span className="game-card-emoji">{g.emoji}</span>
+                <h3>{g.name}</h3>
+                <div className="chips">
+                  <span className="tag">Ages {g.ages}</span>
+                  <span className="tag">
+                    {"★".repeat(g.stars)}
+                    {"☆".repeat(3 - g.stars)}
+                  </span>
+                </div>
+                <p className="skill">🧠 {g.skill}</p>
+                <span className="btn primary small play-btn">▶ Play</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ))}
 
       <section className="card">
-        <h2>Your recent games</h2>
+        <h2>📒 Your recent games</h2>
         {history === null && <div className="spinner" aria-label="Loading" />}
         {historyError && <p className="error">{historyError}</p>}
         {history && history.length === 0 && !historyError && (
-          <p className="muted">No games yet. Play one above!</p>
+          <p className="muted">No games yet. Pick one above!</p>
         )}
         {history && history.length > 0 && (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Game</th>
-                <th>Level</th>
-                <th>Result</th>
-                <th>Time</th>
-                <th>When</th>
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((s) => {
-                const g = gameById(s.game);
-                return (
-                  <tr key={s.id}>
-                    <td>
-                      {g?.emoji} {g?.name ?? s.game}
-                    </td>
-                    <td className="cap">{s.level}</td>
-                    <td>
-                      <b>{s.score}</b> {g?.scoreLabel.toLowerCase()}
-                      {s.game === "memory-match" && (
-                        <span className="muted"> · {s.moves} moves</span>
-                      )}
-                    </td>
-                    <td>{formatDuration(s.durationSec)}</td>
-                    <td className="muted">
-                      {s.createdAt?.toLocaleString() ?? "just now"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Game</th>
+                  <th>Score</th>
+                  <th>Time</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((s) => {
+                  const g = gameById(s.game)!;
+                  return (
+                    <tr key={s.id}>
+                      <td>
+                        {g.emoji} {g.name}
+                        {g.levels.length > 1 && (
+                          <span className="muted"> · {s.level}</span>
+                        )}
+                      </td>
+                      <td>
+                        <b>{s.score}</b>
+                      </td>
+                      <td>{formatDuration(s.durationSec)}</td>
+                      <td className="muted">
+                        {s.createdAt?.toLocaleString() ?? "just now"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
+
+      <p className="grownups">
+        👪 <b>For grown-ups:</b> each game trains one focus or memory skill.
+        Short daily sessions of 5–10 minutes work best. Please use a nickname as
+        the player name, not a child's real name.
+      </p>
     </>
   );
 }

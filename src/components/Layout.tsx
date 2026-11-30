@@ -1,16 +1,19 @@
 import { signOut } from "firebase/auth";
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth/useAuth";
+import { useMuted } from "../games/engine/hooks";
+import { setMuted } from "../games/engine/sound";
 import { auth } from "../lib/firebase";
 
 export function Layout() {
   const { profile, profileError } = useAuth();
+  const muted = useMuted();
 
   return (
     <div className="app">
       <header className="topbar">
         <NavLink to="/" className="brand">
-          🧠 Brain Gym
+          🧠 Brain Gym <span className="brand-sub">Pixel Pals</span>
         </NavLink>
         <nav>
           <NavLink to="/" end>
@@ -32,6 +35,14 @@ export function Layout() {
             </span>
           )}
           <span className="user-name">{profile?.displayName}</span>
+          <button
+            className="btn small ghost icon-btn"
+            onClick={() => setMuted(!muted)}
+            aria-label={muted ? "Turn sound on" : "Turn sound off"}
+            title={muted ? "Sound off" : "Sound on"}
+          >
+            {muted ? "🔇" : "🔊"}
+          </button>
           <button className="btn small ghost" onClick={() => signOut(auth)}>
             Sign out
           </button>

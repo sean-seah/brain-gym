@@ -111,7 +111,13 @@ export function LoginPage() {
     <div className="center-page">
       <div className="card auth-card">
         <div className="brand-big">🧠 Brain Gym</div>
-        <p className="muted">Quick daily workouts for your memory.</p>
+        <p className="muted">
+          Focus & memory games for kids aged 5–10, with the Pixel Pals 🦎🐶🐱
+        </p>
+        <p className="grownups small">
+          👪 Grown-ups: please create the account for your child, and use a
+          nickname rather than their real name.
+        </p>
 
         <div className="tabs" role="tablist">
           <button

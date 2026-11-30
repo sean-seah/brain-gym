@@ -1,10 +1,24 @@
-# 🧠 Brain Gym
+# 🧠 Brain Gym · Pixel Pals
 
-Small brain-exercise games built with React + TypeScript + Vite, with Firebase for the backend.
+Focus-and-memory games for kids aged 5–10, built with React + TypeScript + Vite, with Firebase for
+the backend. Each game trains one skill and has its own leaderboard, so every age group has a fair
+shot at #1.
 
-- **Games:** Memory Match (easy / medium / hard) and Number Recall (digit span)
+| Zone | Game | Ages | Skill trained | Score |
+| --- | --- | --- | --- | --- |
+| 🌱 Junior | 🥚 Digi-Peek Grid (3×3 / 4×3) | 5–7 | Spatial recall & visual scanning | (Pairs × 100) + 200 time bonus − wrong flips × 10 |
+| 🌱 Junior | 🐉 Evolve Chain | 6–8 | Sequential working memory | (Longest chain × 150) + speed bonus |
+| 🌱 Junior | 🔍 Spot the Swap | 6–9 | Sustained attention & change detection | Rounds × (200 + speed) × streak multiplier |
+| 🚀 Pro | 📡 1-Back Radar | 7–10 | Working-memory updating & impulse control | (Hits × 100) − (false taps × 50) |
+| 🚀 Pro | 🎯 Digi-Distractor | 8–10 | Selective attention & ignoring distractions | (Targets × 250) + clean sweep 500 + streak bonus |
+| 🚀 Pro | 🌀 Reverse Warp | 8–10 | Cognitive flexibility & mental manipulation | (Path length² × 100) + perfect bonus |
+
+- **Characters:** the original "Pixel Pals" emoji cast (`src/games/pals.ts`). No third-party
+  franchise artwork is used. The `Digimon/` reference folder is git-ignored and must not be published.
+- **Leaderboards:** Top 10 per game (and per board size) plus "Your Best Runs" (personal top 3).
+- **Sound:** synthesised with Web Audio (`src/games/engine/sound.ts`), with a mute toggle in the header.
 - **Auth:** Firebase Authentication: Email/Password and Google Sign-in
-- **Data:** Cloud Firestore (`(default)` database) stores player profiles, score history and a shared leaderboard
+- **Data:** Cloud Firestore (`(default)` database) stores player profiles, scores and leaderboards
 
 ## Run locally
 
